@@ -9,7 +9,6 @@ using Bedrock.WebApi.Filters;
 using Bedrock.WebApi.Middleware;
 using Hangfire;
 using Hangfire.MySql;
-using HealthChecks.UI.Client;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -78,15 +77,6 @@ if (hangfireConfig == null)
 {
     throw new InvalidOperationException("Hangfire configuration is not configured.");
 }
-
-// 绑定健康检查配置
-builder.Services.Configure<HealthChecksConfig>(builder.Configuration.GetSection("HealthChecks"));
-var healthChecksConfig = builder.Configuration.GetSection("HealthChecks").Get<HealthChecksConfig>();
-if (healthChecksConfig == null)
-{
-    throw new InvalidOperationException("HealthChecks configuration is not configured.");
-}
-
 
 // 绑定 TokenClean 配置
 builder.Services.Configure<TokenCleanupConfig>(builder.Configuration.GetSection("TokenClean"));
@@ -221,10 +211,13 @@ builder.Services.AddHangfireServer(options =>
 
 
 // ========== 健康检查服务 ==========
+// 只保留 /health 探活端点：Docker HEALTHCHECK 与外部监控直接打这个接口。
+// 不再自轮询、不再写历史库——此前健康检查 UI 每 15 秒轮询自己并把结果写
+// MySQL，制造了 10053 断连、大量 SQL 日志和断连异常，而它查看的又是自己而非业务库。
 builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy("API 正常运行"))
     .AddMySql(
-        connectionString: healthChecksConfig.DatabaseConnection,
+        connectionString: databaseConfig.DefaultConnection, // 探活业务库，而非历史库
         name: "mysql",
         failureStatus: HealthStatus.Unhealthy, // 关键依赖故障
         tags: new[] { "db", "mysql" })
@@ -233,15 +226,6 @@ builder.Services.AddHealthChecks()
         name: "redis",
         failureStatus: HealthStatus.Degraded, // 部分功能降级
         tags: new[] { "cache", "redis" });
-
-// ========== 健康检查 UI 服务 ==========
-builder.Services.AddHealthChecksUI(setup =>
-{
-    setup.AddHealthCheckEndpoint("main-api", healthChecksConfig.HealthApiUrl); // 指向健康检查终结点
-    setup.SetEvaluationTimeInSeconds(15);               // 每15秒检查一次
-    setup.SetApiMaxActiveRequests(2);                   // UI API 最大并发请求数
-})
-.AddMySqlStorage(healthChecksConfig.DatabaseConnection); // 使用 MySQL 存储健康检查数据
 
 // 注册仓储和服务
 builder.Services.AddScoped<IDemo1Repository, Demo1Repository>();
@@ -545,25 +529,17 @@ try
         Authorization = new[] { new Hangfire.Dashboard.LocalRequestsOnlyAuthorizationFilter() } // 仅允许本地访问
     });
 
-    // 健康检查终结点（返回结构化 JSON，供 UI 使用）
+    // 健康检查探活端点：Docker HEALTHCHECK / 外部监控只看 HTTP 状态码。
+    // 输出保持框架默认的纯文本，不再带 UI 的 JSON 信封。
     app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
     {
-        ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse, // 关键：支持 UI 格式
         ResultStatusCodes =
-    {
-        [HealthStatus.Healthy] = StatusCodes.Status200OK,
-        [HealthStatus.Degraded] = StatusCodes.Status200OK,
-        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
-    }
+        {
+            [HealthStatus.Healthy] = StatusCodes.Status200OK,
+            [HealthStatus.Degraded] = StatusCodes.Status200OK,
+            [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+        }
     });
-
-    // 健康检查可视化 UI 页面
-    app.MapHealthChecksUI(options =>
-    {
-        options.UIPath = "/healthchecks-ui";     // 访问路径  http://localhost:xxxx/healthchecks-ui
-        options.ApiPath = "/healthchecks-ui-api";      // UI 后端 API 路径
-    })
-    .RequireHost("localhost", "127.0.0.1"); // 访问控制（仅本地）
 
     // 映射控制器路由
     app.MapControllers();

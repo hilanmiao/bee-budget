@@ -25,9 +25,6 @@
 	<ItemGroup>
 		<PackageReference Include="AspNetCore.HealthChecks.MySql" Version="9.0.0" />
 		<PackageReference Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />
-		<PackageReference Include="AspNetCore.HealthChecks.UI" Version="9.0.0" />
-		<PackageReference Include="AspNetCore.HealthChecks.UI.Client" Version="9.0.0" />
-		<PackageReference Include="AspNetCore.HealthChecks.UI.MySql.Storage" Version="9.0.0" />
 		<PackageReference Include="Duende.IdentityModel" Version="8.1.0" />
 		<PackageReference Include="IdentityModel" Version="5.2.0" />
 		<PackageReference Include="KubernetesClient" Version="19.0.2" />
