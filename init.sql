@@ -1,6 +1,5 @@
 CREATE DATABASE IF NOT EXISTS bee_budget    DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS bee_budget_hangfire   DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS bee_budget_health_checks DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 USE bee_budget;
 

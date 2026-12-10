@@ -39,65 +39,57 @@ namespace Bedrock.WebApi.Middleware
             }
             catch (Exception ex)
             {
-                //ConsoleHelper.Error($"一个未处理的全局异常发生：{ex.Message}");
+                // 客户端主动断连（探活超时、浏览器取消）不算服务端故障：
+                // 记 ERR 是噪音，写响应也没有意义（连接已断开）。
+                if (ex is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
+                {
+                    return;
+                }
 
-                // 记录异常信息
-                _logger.LogError(ex, "一个未处理的全局异常发生");
+                // 先分类再决定日志级别：业务可预期的 4xx 记 Information，
+                // 只有未归类的异常才记 Error，避免错误日志里混入正常拒绝。
+                var statusCode = StatusCodes.Status500InternalServerError;
+                var apiResponse = ApiResponse<object>.Error(statusCode, "一个未处理的全局异常发生。");
+                var level = LogLevel.Error;
 
-                // 调用处理异常的方法
-                await HandleExceptionAsync(context, ex);
+                switch (ex)
+                {
+                    case ArgumentException argumentException:
+                        statusCode = StatusCodes.Status400BadRequest;
+                        apiResponse = ApiResponse<object>.BadRequest(argumentException.Message);
+                        level = LogLevel.Information;
+                        break;
+                    case SecurityTokenException securityTokenException:
+                        statusCode = StatusCodes.Status401Unauthorized;
+                        apiResponse = ApiResponse<object>.Unauthorized(securityTokenException.Message);
+                        level = LogLevel.Information;
+                        break;
+                    case UnauthorizedAccessException unauthorizedAccessException:
+                        statusCode = StatusCodes.Status401Unauthorized;
+                        apiResponse = ApiResponse<object>.Unauthorized(unauthorizedAccessException.Message);
+                        level = LogLevel.Information;
+                        break;
+                    case KeyNotFoundException notFoundException:
+                        statusCode = StatusCodes.Status404NotFound;
+                        apiResponse = ApiResponse<object>.NotFound(notFoundException.Message);
+                        level = LogLevel.Information;
+                        break;
+                    case InvalidOperationException invalidOperationException:
+                        statusCode = StatusCodes.Status500InternalServerError;
+                        apiResponse = ApiResponse<object>.Error(statusCode, invalidOperationException.Message);
+                        break;
+                    default:
+                        break;
+                }
+
+                _logger.Log(level, ex, "请求处理异常：{Status} {Message}", statusCode, apiResponse.Message);
+
+                context.Response.ContentType = "application/json";
+                context.Response.StatusCode = statusCode;
+                await context.Response.WriteAsJsonAsync(apiResponse);
             }
         }
 
-        /// <summary>
-        /// 处理异常并返回适当的HTTP响应。
-        /// 根据异常类型设置状态码和错误响应内容。
-        /// </summary>
-        /// <param name="context">当前HTTP上下文。</param>
-        /// <param name="exception">发生的异常。</param>
-        /// <returns>异步任务。</returns>
-        private static Task HandleExceptionAsync(HttpContext context, Exception exception)
-        {
-            // 初始化状态码为内部服务器错误
-            var statusCode = StatusCodes.Status500InternalServerError;
-            var apiResponse = ApiResponse<object>.Error(statusCode, "一个未处理的全局异常发生。");
-
-            // 使用 switch 语句匹配不同类型的异常
-            switch (exception)
-            {
-                case ArgumentException argumentException:
-                    statusCode = StatusCodes.Status400BadRequest;
-                    apiResponse = ApiResponse<object>.BadRequest(argumentException.Message);
-                    break;
-                case SecurityTokenException securityTokenException:
-                    statusCode = StatusCodes.Status401Unauthorized;
-                    apiResponse = ApiResponse<object>.Unauthorized(securityTokenException.Message);
-                    break;
-                case UnauthorizedAccessException unauthorizedAccessException:
-                    statusCode = StatusCodes.Status401Unauthorized;
-                    apiResponse = ApiResponse<object>.Unauthorized(unauthorizedAccessException.Message);
-                    break;
-                case KeyNotFoundException notFoundException:
-                    statusCode = StatusCodes.Status404NotFound;
-                    apiResponse = ApiResponse<object>.NotFound(notFoundException.Message);
-                    break;
-                case InvalidOperationException invalidOperationException:
-                    statusCode = StatusCodes.Status500InternalServerError;
-                    apiResponse = ApiResponse<object>.Error(statusCode, invalidOperationException.Message);
-                    break;
-                // 可以继续添加其他类型的异常处理...
-                default:
-                    // 默认情况保持不变
-                    break;
-            }
-
-            // 设置响应的内容类型和状态码
-            context.Response.ContentType = "application/json";
-            context.Response.StatusCode = statusCode;
-
-            // 返回序列化后的响应
-            return context.Response.WriteAsJsonAsync(apiResponse);
-        }
     }
 
     /// <summary>
