@@ -100,7 +100,8 @@
                     <el-tag type="info" v-else>不计入收支</el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column label="交易金额" key="amount" prop="amount"/>
+                <el-table-column label="交易金额" key="amount" prop="amount" sortable="custom"
+                                 :sort-orders="['descending', 'ascending']"/>
                 <el-table-column label="交易描述" key="description" prop="description"/>
                 <el-table-column label="交易日期" align="center" key="date" prop="date" sortable="custom"
                                  :sort-orders="['descending', 'ascending']">

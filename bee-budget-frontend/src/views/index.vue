@@ -321,6 +321,7 @@ const financialSummaries = ref({})
 
 const yearlyStats = ref([])
 const yearlyStatsRef = ref(null)
+const yearlyStatsChart = ref(null)
 
 const monthlyExpenseTransactionCategoryTopN = ref([])
 const monthlyExpenseTransactionCategoryTopNComputed = computed(() => {
@@ -346,6 +347,7 @@ const monthlyIncomeTransactionCategoryTopNComputed = computed(() => {
 
 const monthlyExpenseTransactionCategory = ref([])
 const monthlyExpenseTransactionCategoryChartRef = ref(null)
+const monthlyExpenseTransactionCategoryChart = ref(null)
 
 const monthlyExpenseTransactionTopN = ref([])
 
@@ -530,8 +532,8 @@ async function initYearlyStatsChart() {
       data: yearlyStats.value.map(o => o.incomeAmount)
     }
   ]
-  const chartIntance = echarts.init(yearlyStatsRef.value, "macarons");
-  chartIntance.setOption({
+  yearlyStatsChart.value = echarts.init(yearlyStatsRef.value, "macarons");
+  yearlyStatsChart.value.setOption({
     tooltip: {
       trigger: 'axis',
       axisPointer: {
@@ -648,8 +650,8 @@ async function initMonthlyExpenseTransactionCategoryChart() {
     }
   })
 
-  const chartIntance = echarts.init(monthlyExpenseTransactionCategoryChartRef.value, "macarons")
-  chartIntance.setOption({
+  monthlyExpenseTransactionCategoryChart.value = echarts.init(monthlyExpenseTransactionCategoryChartRef.value, "macarons")
+  monthlyExpenseTransactionCategoryChart.value.setOption({
     tooltip: {
       trigger: 'item'
     },
@@ -670,6 +672,11 @@ async function initMonthlyExpenseTransactionCategoryChart() {
   })
 }
 
+const handleResize = () => {
+  yearlyStatsChart.value?.resize()
+  monthlyExpenseTransactionCategoryChart.value?.resize()
+}
+
 onMounted(async () => {
   await _getLedgerAll()
   if (ledgerList.value.length) {
@@ -683,8 +690,12 @@ onMounted(async () => {
     await _getTransactionMonthlyExpenseTransactionTopN()
   }
 
+  window.addEventListener("resize", handleResize);
 })
 
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
+})
 </script>
 
 <style scoped lang="scss">

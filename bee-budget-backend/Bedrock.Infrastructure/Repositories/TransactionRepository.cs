@@ -379,6 +379,7 @@ namespace Bedrock.Infrastructure.Repositories
             orderByField = (orderByField ?? "date") switch
             {
                 "id" => "id",
+                "amount" => "amount",
                 "createdAt" => "created_at",
                 "updatedAt" => "updated_at",
                 "date" => "date",
